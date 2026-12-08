@@ -40,12 +40,12 @@ import androidx.lifecycle.lifecycleScope
 import ir.nakhrang.app2.data.*
 import kotlinx.coroutines.launch
 
-private val Navy = Color(0xFFE8F0FF)
-private val Panel = Color(0xFF172D4B)
-private val Muted = Color(0xFFB3C4DC)
-private val Accent = Color(0xFF76B8FF)
+private val Navy = Color(0xFF243B4A)
+private val Panel = Color(0xFFF1F5F6)
+private val Muted = Color(0xFF526976)
+private val Accent = Color(0xFF216D79)
 private val Blue = Accent
-private val Pale = Color(0xFF0B192E)
+private val Pale = Color(0xFFDCE8EC)
 
 private data class StencilInput(val buildNumber: String, val color: String)
 
@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, onPrimary = Pale, secondary = Blue, background = Pale, onBackground = Navy, surface = Panel, onSurface = Navy, onSurfaceVariant = Muted, outline = Muted)) {
+            MaterialTheme(colorScheme = lightColorScheme(primary = Accent, onPrimary = Color.White, secondary = Blue, background = Pale, onBackground = Navy, surface = Panel, onSurface = Navy, onSurfaceVariant = Muted, outline = Muted)) {
                 var gate by remember { mutableStateOf(0) }
                 if (gate == 0) {
                     LoginGate { gate = 1 }
@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
                             FloatingActionButton(
                                 onClick = { showAdd = true },
                                 containerColor = Accent,
-                                contentColor = Pale
+                                contentColor = Color.White
                             ) { Text("+", fontSize = 28.sp) }
                         }
                     ) { padding ->
