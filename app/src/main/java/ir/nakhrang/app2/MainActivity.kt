@@ -26,9 +26,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import ir.nakhrang.app2.data.*
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private val Navy = Color(0xFF142D4E)
 private val Blue = Color(0xFF2878B8)
@@ -184,8 +181,12 @@ private fun AddDesignDialog(
     val stencilInputs = remember { mutableStateListOf<StencilInput>().apply {
         repeat(8) { add(StencilInput("", "")) }
     } }
-    val date = remember { SimpleDateFormat("yyyy/MM/dd", Locale("fa", "IR")).format(Date()) }
+    var date by remember { mutableStateOf("") }
     val stencilCount = count.toIntOrNull() ?: 0
+    val validDate = Regex("^\\d{4}/\\d{2}/\\d{2}$").matches(date.trim()) &&
+        date.substringBefore("/").toIntOrNull() != null &&
+        date.substringAfter("/").substringBefore("/").toIntOrNull() in 1..12 &&
+        date.substringAfterLast("/").toIntOrNull() in 1..31
     val validStencils = stencilCount in 1..8 &&
         (0 until stencilCount).all { stencilInputs[it].buildNumber.isNotBlank() && stencilInputs[it].color.isNotBlank() }
 
@@ -199,7 +200,15 @@ private fun AddDesignDialog(
             ) {
                 OutlinedTextField(name, { name = it }, label = { Text("نام طرح") }, singleLine = true)
                 OutlinedTextField(code, { code = it }, label = { Text("کد مشترک طرح") }, singleLine = true)
-                Text("تاریخ ورود: $date", color = Color.Gray)
+                OutlinedTextField(
+                    value = date,
+                    onValueChange = { value -> date = value.filter { it.isDigit() || it == '/' }.take(10) },
+                    label = { Text("تاریخ ورود (شمسی)") },
+                    placeholder = { Text("مثلاً ۱۴۰۵/۰۹/۱۷") },
+                    supportingText = { Text("تاریخ را دستی به شمسی وارد کنید؛ سال/ماه/روز") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
                 OutlinedTextField(
                     count,
                     { count = it.filter(Char::isDigit).take(1) },
@@ -207,6 +216,9 @@ private fun AddDesignDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true
                 )
+                if (date.isNotBlank() && !validDate) {
+                    Text("تاریخ را به شکل شمسی سال/ماه/روز وارد کنید؛ نمونه: ۱۴۰۵/۰۹/۱۷", color = Color(0xFFB3261E), fontSize = 12.sp)
+                }
                 if (stencilCount in 1..8) {
                     Text("مشخصات هر شابلون", fontWeight = FontWeight.Bold, color = Navy)
                     repeat(stencilCount) { index ->
@@ -229,11 +241,11 @@ private fun AddDesignDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank() && code.isNotBlank() && validStencils,
+                enabled = name.isNotBlank() && code.isNotBlank() && validDate && validStencils,
                 onClick = {
-                    onSave(name.trim(), code.trim(), date, stencilInputs.take(stencilCount).toList())
+                    onSave(name.trim(), code.trim(), date.trim(), stencilInputs.take(stencilCount).toList())
                 }
-            ) { Text("ثبت") }
+            ) { Text("ثبت کار") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
     )
