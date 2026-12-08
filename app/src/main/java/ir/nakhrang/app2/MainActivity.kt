@@ -15,6 +15,7 @@ import java.util.UUID
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,9 +40,12 @@ import androidx.lifecycle.lifecycleScope
 import ir.nakhrang.app2.data.*
 import kotlinx.coroutines.launch
 
-private val Navy = Color(0xFF142D4E)
-private val Blue = Color(0xFF2878B8)
-private val Pale = Color(0xFFF2F5F9)
+private val Navy = Color(0xFFE8F0FF)
+private val Panel = Color(0xFF172D4B)
+private val Muted = Color(0xFFB3C4DC)
+private val Accent = Color(0xFF76B8FF)
+private val Blue = Accent
+private val Pale = Color(0xFF0B192E)
 
 private data class StencilInput(val buildNumber: String, val color: String)
 
@@ -51,7 +55,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = Navy, secondary = Blue, background = Pale)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Accent, onPrimary = Pale, secondary = Blue, background = Pale, onBackground = Navy, surface = Panel, onSurface = Navy, onSurfaceVariant = Muted, outline = Muted)) {
                 var gate by remember { mutableStateOf(0) }
                 if (gate == 0) {
                     LoginGate { gate = 1 }
@@ -59,7 +63,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (gate == 1) {
                     LaunchedEffect(Unit) { kotlinx.coroutines.delay(6000); gate = 2 }
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxSize().background(Pale), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("NAKH RANG", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Navy)
                             Text("علی امامی", fontSize = 26.sp, color = Navy)
@@ -83,14 +87,14 @@ class MainActivity : ComponentActivity() {
                         floatingActionButton = {
                             FloatingActionButton(
                                 onClick = { showAdd = true },
-                                containerColor = Navy,
-                                contentColor = Color.White
+                                containerColor = Accent,
+                                contentColor = Pale
                             ) { Text("+", fontSize = 28.sp) }
                         }
                     ) { padding ->
                         Column(Modifier.fillMaxSize().padding(padding).padding(18.dp)) {
                             Text("نخ‌رنگ ۲", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Navy)
-                            Text("مدیریت طرح‌ها و شابلون‌ها", color = Color.Gray, fontSize = 14.sp)
+                            Text("مدیریت طرح‌ها و شابلون‌ها", color = Muted, fontSize = 14.sp)
                             Spacer(Modifier.height(18.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 StatCard("تعداد طرح‌ها", designs.size.toString(), Modifier.weight(1f))
@@ -109,11 +113,11 @@ class MainActivity : ComponentActivity() {
                             Text("فهرست طرح‌ها", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Navy)
                             Spacer(Modifier.height(8.dp))
                             if (visibleDesigns.isEmpty()) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Box(Modifier.fillMaxSize().background(Pale), contentAlignment = Alignment.Center) {
                                     Text(
                                         if (designs.isEmpty()) "هنوز طرحی ثبت نشده است.\nبرای شروع، دکمه + را بزنید."
                                         else "طرحی با این عبارت پیدا نشد.",
-                                        color = Color.Gray,
+                                        color = Muted,
                                         lineHeight = 26.sp
                                     )
                                 }
@@ -122,7 +126,7 @@ class MainActivity : ComponentActivity() {
                                     items(visibleDesigns, key = { it.id }) { design ->
                                         Card(
                                             Modifier.fillMaxWidth().clickable { selected = design },
-                                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                                            colors = CardDefaults.cardColors(containerColor = Panel),
                                             shape = RoundedCornerShape(16.dp)
                                         ) {
                                             Row(
@@ -135,7 +139,7 @@ class MainActivity : ComponentActivity() {
                                                     Text(design.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Navy)
                                                     Text(
                                                         "کد مشترک: ${design.sharedCode}  •  ورود: ${design.entryDate}",
-                                                        color = Color.Gray,
+                                                        color = Muted,
                                                         fontSize = 12.sp
                                                     )
                                                 }
@@ -187,9 +191,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun StatCard(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.padding(14.dp)) {
-            Text(title, color = Color.Gray, fontSize = 12.sp)
+            Text(title, color = Muted, fontSize = 12.sp)
             Text(value, color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
     }
@@ -310,7 +314,7 @@ private fun DesignDetailsDialog(design: DesignEntity, dao: StencilDao, onDismiss
         text = {
             Column(Modifier.heightIn(max = 460.dp)) {
                 DesignPhotoEditor(design.id)
-                Text("کد مشترک: ${design.sharedCode}  |  تعداد: ${design.stencilCount}", color = Color.Gray)
+                Text("کد مشترک: ${design.sharedCode}  |  تعداد: ${design.stencilCount}", color = Muted)
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(stencils, key = { it.id }) { stencil ->
@@ -326,7 +330,7 @@ private fun DesignDetailsDialog(design: DesignEntity, dao: StencilDao, onDismiss
                                 Text("شماره ساخت: ${stencil.buildNumber}  •  رنگ: ${stencil.color}", color = Color.DarkGray, fontSize = 12.sp)
                                 Text(
                                     if (stencil.healthNote.isBlank()) "برای ویرایش وضعیت و توضیح لمس کنید" else stencil.healthNote,
-                                    color = Color.Gray,
+                                    color = Muted,
                                     fontSize = 12.sp
                                 )
                                 if (stencil.health == "شکسته") {
@@ -458,7 +462,7 @@ private fun LoginGate(onSuccess: () -> Unit) {
         return android.util.Base64.encodeToString(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, android.util.Base64.NO_WRAP)
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(Pale).padding(24.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("نخ‌رنگ", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Navy)
                 Text(if (stored == null) "رمز ورود خود را تعیین کنید" else "رمز ورود را وارد کنید")
