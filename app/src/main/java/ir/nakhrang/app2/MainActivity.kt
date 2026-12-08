@@ -133,15 +133,16 @@ class MainActivity : ComponentActivity() {
                                 lifecycleScope.launch {
                                     try {
                                         dao.insertDesignWithStencils(
-                                        DesignEntity(name = name, sharedCode = code, entryDate = date, stencilCount = stencilInputs.size),
-                                        stencilInputs.mapIndexed { index, input ->
-                                            StencilEntity(designId = 0, stencilNumber = index + 1, buildNumber = input.buildNumber, color = input.color)
-                                        }
-                                    )
+                                            DesignEntity(name = name, sharedCode = code, entryDate = date, stencilCount = stencilInputs.size),
+                                            stencilInputs.mapIndexed { index, input ->
+                                                StencilEntity(designId = 0, stencilNumber = index + 1, buildNumber = input.buildNumber, color = input.color)
+                                            }
+                                        )
                                         showAdd = false
                                         Toast.makeText(this@MainActivity, "طرح با موفقیت ثبت شد", Toast.LENGTH_SHORT).show()
                                     } catch (error: Exception) {
-                                    Toast.makeText(this@MainActivity, "ثبت انجام نشد: ${error.localizedMessage ?: "خطای پایگاه داده"}", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(this@MainActivity, "ثبت انجام نشد: ${error.localizedMessage ?: "خطای پایگاه داده"}", Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             }
                         )
