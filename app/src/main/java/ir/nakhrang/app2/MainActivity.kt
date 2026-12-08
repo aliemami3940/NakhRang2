@@ -52,6 +52,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Navy, secondary = Blue, background = Pale)) {
+                var gate by remember { mutableStateOf(0) }
+                if (gate == 0) {
+                    LoginGate { gate = 1 }
+                    return@MaterialTheme
+                }
+                if (gate == 1) {
+                    LaunchedEffect(Unit) { kotlinx.coroutines.delay(6000); gate = 2 }
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("NAKH RANG", fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Navy)
+                            Text("علی امامی", fontSize = 26.sp, color = Navy)
+                            Text("خوش آمدید", fontSize = 20.sp)
+                        }
+                    }
+                    return@MaterialTheme
+                }
                 val designs by dao.observeDesigns().collectAsStateWithLifecycle(initialValue = emptyList())
                 var showAdd by remember { mutableStateOf(false) }
                 var selected by remember { mutableStateOf<DesignEntity?>(null) }
@@ -426,4 +442,43 @@ private fun DesignPhotoEditor(id: Long) {
         text = { DesignPhoto(id, Modifier.fillMaxWidth().height(320.dp), revision) },
         confirmButton = { TextButton(onClick = { enlarged = false }) { Text("بستن") } }
     )
+}
+
+
+@Composable
+private fun LoginGate(onSuccess: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("login_gate", Context.MODE_PRIVATE) }
+    val stored = remember { prefs.getString("hash", null) }
+    var pin by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    fun hash(value: String, salt: String): String {
+        val spec = javax.crypto.spec.PBEKeySpec(value.toCharArray(), android.util.Base64.decode(salt, android.util.Base64.NO_WRAP), 120000, 256)
+        return android.util.Base64.encodeToString(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, android.util.Base64.NO_WRAP)
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("نخ‌رنگ", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Navy)
+                Text(if (stored == null) "رمز ورود خود را تعیین کنید" else "رمز ورود را وارد کنید")
+                OutlinedTextField(pin, { pin = it; error = "" }, label = { Text("رمز ورود") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                if (stored == null) OutlinedTextField(confirm, { confirm = it }, label = { Text("تکرار رمز") }, singleLine = true, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
+                Button(onClick = {
+                    if (stored == null) {
+                        if (pin.length < 4) error = "رمز حداقل چهار نویسه باشد"
+                        else if (pin != confirm) error = "رمزها یکسان نیستند"
+                        else {
+                            val bytes = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+                            val salt = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                            if (prefs.edit().putString("salt", salt).putString("hash", hash(pin, salt)).commit()) onSuccess()
+                            else error = "ذخیره رمز انجام نشد"
+                        }
+                    } else if (hash(pin, prefs.getString("salt", "") ?: "") == stored) onSuccess()
+                    else error = "رمز اشتباه است"
+                }) { Text(if (stored == null) "ثبت رمز و ورود" else "ورود") }
+            }
+        }
+    }
 }
