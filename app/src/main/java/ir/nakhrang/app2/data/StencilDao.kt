@@ -25,6 +25,12 @@ interface StencilDao {
     @Insert
     suspend fun insertStencils(stencils: List<StencilEntity>)
 
+    @Transaction
+    suspend fun insertDesignWithStencils(design: DesignEntity, stencils: List<StencilEntity>) {
+        val designId = insertDesign(design)
+        insertStencils(stencils.map { it.copy(designId = designId) })
+    }
+
     @Query("UPDATE stencils SET health = :health, healthNote = :note WHERE id = :stencilId")
     suspend fun updateHealth(stencilId: Long, health: String, note: String)
 
