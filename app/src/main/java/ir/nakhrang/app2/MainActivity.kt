@@ -144,6 +144,7 @@ class MainActivity : ComponentActivity() {
                                     Toast.makeText(this@MainActivity, "ثبت انجام نشد: ${error.localizedMessage ?: "خطای پایگاه داده"}", Toast.LENGTH_LONG).show()
                                 }
                             }
+                            }
                         )
                     }
                     selected?.let { design ->
