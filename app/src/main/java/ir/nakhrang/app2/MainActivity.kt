@@ -1,6 +1,7 @@
 package ir.nakhrang.app2
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.clickable
@@ -130,24 +131,17 @@ class MainActivity : ComponentActivity() {
                             onDismiss = { showAdd = false },
                             onSave = { name, code, date, stencilInputs ->
                                 lifecycleScope.launch {
-                                    val id = dao.insertDesign(
-                                        DesignEntity(
-                                            name = name,
-                                            sharedCode = code,
-                                            entryDate = date,
-                                            stencilCount = stencilInputs.size
-                                        )
+                                    dao.insertDesignWithStencils(
+                                        DesignEntity(name = name, sharedCode = code, entryDate = date, stencilCount = stencilInputs.size),
+                                        stencilInputs.mapIndexed { index, input ->
+                                            StencilEntity(designId = 0, stencilNumber = index + 1, buildNumber = input.buildNumber, color = input.color)
+                                        }
                                     )
-                                    dao.insertStencils(stencilInputs.mapIndexed { index, input ->
-                                        StencilEntity(
-                                            designId = id,
-                                            stencilNumber = index + 1,
-                                            buildNumber = input.buildNumber,
-                                            color = input.color
-                                        )
-                                    })
+                                    showAdd = false
+                                    Toast.makeText(this@MainActivity, "طرح با موفقیت ثبت شد", Toast.LENGTH_SHORT).show()
+                                } catch (error: Exception) {
+                                    Toast.makeText(this@MainActivity, "ثبت انجام نشد: ${error.localizedMessage ?: "خطای پایگاه داده"}", Toast.LENGTH_LONG).show()
                                 }
-                                showAdd = false
                             }
                         )
                     }
@@ -182,7 +176,14 @@ private fun AddDesignDialog(
         repeat(8) { add(StencilInput("", "")) }
     } }
     var date by remember { mutableStateOf("") }
-    val stencilCount = count.toIntOrNull() ?: 0
+    val normalizedCount = count.map { ch ->
+        when (ch) {
+            in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
+            in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
+            else -> ch
+        }
+    }.joinToString("")
+    val stencilCount = normalizedCount.toIntOrNull() ?: 0
     val normalizedDate = date.trim().map { ch ->
         when (ch) {
             in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
