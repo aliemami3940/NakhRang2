@@ -183,10 +183,17 @@ private fun AddDesignDialog(
     } }
     var date by remember { mutableStateOf("") }
     val stencilCount = count.toIntOrNull() ?: 0
-    val validDate = Regex("^\\d{4}/\\d{2}/\\d{2}$").matches(date.trim()) &&
-        date.substringBefore("/").toIntOrNull() != null &&
-        date.substringAfter("/").substringBefore("/").toIntOrNull() in 1..12 &&
-        date.substringAfterLast("/").toIntOrNull() in 1..31
+    val normalizedDate = date.trim().map { ch ->
+        when (ch) {
+            in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
+            in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
+            else -> ch
+        }
+    }.joinToString("")
+    val validDate = Regex("^\\d{4}/\\d{2}/\\d{2}$").matches(normalizedDate) &&
+        normalizedDate.substringBefore("/").toIntOrNull() != null &&
+        normalizedDate.substringAfter("/").substringBefore("/").toIntOrNull() in 1..12 &&
+        normalizedDate.substringAfterLast("/").toIntOrNull() in 1..31
     val validStencils = stencilCount in 1..8 &&
         (0 until stencilCount).all { stencilInputs[it].buildNumber.isNotBlank() && stencilInputs[it].color.isNotBlank() }
 
