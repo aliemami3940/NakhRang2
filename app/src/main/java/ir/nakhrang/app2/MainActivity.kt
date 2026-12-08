@@ -185,7 +185,7 @@ private fun AddDesignDialog(
         repeat(8) { add(StencilInput("", "")) }
     } }
     val date = remember { SimpleDateFormat("yyyy/MM/dd", Locale("fa", "IR")).format(Date()) }
-    val stencilCount = count.toIntOrNull()?.coerceIn(1, 8) ?: 0
+    val stencilCount = count.toIntOrNull() ?: 0
     val validStencils = stencilCount in 1..8 &&
         (0 until stencilCount).all { stencilInputs[it].buildNumber.isNotBlank() && stencilInputs[it].color.isNotBlank() }
 
