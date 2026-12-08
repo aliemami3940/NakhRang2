@@ -1,17 +1,6 @@
 package ir.nakhrang.app2
 
 import android.os.Bundle
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import java.io.File
-import java.util.UUID
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,9 +15,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -36,8 +27,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import ir.nakhrang.app2.data.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private val Navy = Color(0xFF243B4A)
@@ -56,7 +47,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Accent, onPrimary = Color.White, secondary = Blue, background = Pale, onBackground = Navy, surface = Panel, onSurface = Navy, onSurfaceVariant = Muted, outline = Muted)) {
-                var gate by remember { mutableStateOf(0) }
+                var gate by rememberSaveable { mutableStateOf(0) }
                 if (gate == 0) {
                     LoginGate { gate = 1 }
                     return@MaterialTheme
@@ -72,13 +63,15 @@ class MainActivity : ComponentActivity() {
                     }
                     return@MaterialTheme
                 }
-                val designs by dao.observeDesigns().collectAsStateWithLifecycle(initialValue = emptyList())
+                val designs by remember { dao.observeDesigns() }.collectAsStateWithLifecycle(initialValue = emptyList())
                 var showAdd by remember { mutableStateOf(false) }
-                var selected by remember { mutableStateOf<DesignEntity?>(null) }
-                var searchQuery by remember { mutableStateOf("") }
-                val visibleDesigns = designs.filter {
-                    it.name.contains(searchQuery.trim(), ignoreCase = true) ||
-                        it.sharedCode.contains(searchQuery.trim(), ignoreCase = true)
+                var selectedId by rememberSaveable { mutableStateOf<Long?>(null) }
+                var searchQuery by rememberSaveable { mutableStateOf("") }
+                val photoRevisions = remember { mutableStateMapOf<Long, Int>() }
+                val query = searchQuery.trim()
+                val visibleDesigns = designs.withIndex().filter { (_, entry) ->
+                    entry.design.name.contains(query, ignoreCase = true) ||
+                        entry.design.sharedCode.contains(query, ignoreCase = true)
                 }
 
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -98,7 +91,7 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(18.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 StatCard("تعداد طرح‌ها", designs.size.toString(), Modifier.weight(1f))
-                                StatCard("مجموع شابلون‌ها", designs.sumOf { it.stencilCount }.toString(), Modifier.weight(1f))
+                                StatCard("شابلون‌های فعال", designs.sumOf { it.activeStencilCount }.toString(), Modifier.weight(1f))
                             }
                             Spacer(Modifier.height(16.dp))
                             OutlinedTextField(
@@ -123,9 +116,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             } else {
                                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(visibleDesigns, key = { it.id }) { design ->
+                                    items(visibleDesigns, key = { it.value.design.id }) { (index, entry) ->
+                                        val design = entry.design
                                         Card(
-                                            Modifier.fillMaxWidth().clickable { selected = design },
+                                            Modifier.fillMaxWidth().clickable { selectedId = design.id },
                                             colors = CardDefaults.cardColors(containerColor = Panel),
                                             shape = RoundedCornerShape(16.dp)
                                         ) {
@@ -133,7 +127,8 @@ class MainActivity : ComponentActivity() {
                                                 Modifier.fillMaxWidth().padding(16.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                DesignPhoto(design.id, Modifier.size(58.dp))
+                                                Text((index + 1).toString(), color = Muted, modifier = Modifier.padding(end = 8.dp))
+                                                DesignPhoto(design.id, Modifier.size(58.dp), photoRevisions[design.id] ?: 0, maxSide = 256)
                                                 Spacer(Modifier.width(8.dp))
                                                 Column(Modifier.weight(1f)) {
                                                     Text(design.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Navy)
@@ -145,7 +140,7 @@ class MainActivity : ComponentActivity() {
                                                 }
                                                 Surface(color = Blue.copy(alpha = .1f), shape = RoundedCornerShape(10.dp)) {
                                                     Text(
-                                                        "${design.stencilCount} شابلون",
+                                                        "${entry.activeStencilCount} شابلون",
                                                         Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                                         color = Blue,
                                                         fontWeight = FontWeight.Bold
@@ -160,28 +155,30 @@ class MainActivity : ComponentActivity() {
                     }
 
                     if (showAdd) {
-                        AddDesignDialog(
+                        DesignFormDialog(
                             onDismiss = { showAdd = false },
                             onSave = { name, code, date, stencilInputs ->
-                                lifecycleScope.launch {
-                                    try {
-                                        dao.insertDesignWithStencils(
-                                        DesignEntity(name = name, sharedCode = code, entryDate = date, stencilCount = stencilInputs.size),
-                                        stencilInputs.mapIndexed { index, input ->
-                                            StencilEntity(designId = 0, stencilNumber = index + 1, buildNumber = input.buildNumber, color = input.color)
-                                        }
-                                    )
-                                        showAdd = false
-                                        Toast.makeText(this@MainActivity, "طرح با موفقیت ثبت شد", Toast.LENGTH_SHORT).show()
-                                    } catch (error: Exception) {
-                                    Toast.makeText(this@MainActivity, "ثبت انجام نشد: ${error.localizedMessage ?: "خطای پایگاه داده"}", Toast.LENGTH_LONG).show()
-                                }
-                            }
+                                dao.insertDesignWithStencils(
+                                    DesignEntity(name = name, sharedCode = code, entryDate = date, stencilCount = stencilInputs.size),
+                                    stencilInputs.mapIndexed { index, input ->
+                                        StencilEntity(designId = 0, stencilNumber = index + 1, buildNumber = input.buildNumber, color = input.color)
+                                    }
+                                )
+                                showAdd = false
+                                Toast.makeText(this@MainActivity, "طرح با موفقیت ثبت شد", Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
-                    selected?.let { design ->
-                        DesignDetailsDialog(design, dao, onDismiss = { selected = null })
+                    designs.firstOrNull { it.design.id == selectedId }?.let { entry ->
+                        val designId = entry.design.id
+                        val photoRevision = photoRevisions[designId] ?: 0
+                        DesignDetailsDialog(
+                            entry = entry,
+                            dao = dao,
+                            photoRevision = photoRevision,
+                            onPhotoChanged = { photoRevisions[designId] = (photoRevisions[designId] ?: 0) + 1 },
+                            onDismiss = { selectedId = null }
+                        )
                     }
                 }
             }
@@ -200,43 +197,30 @@ private fun StatCard(title: String, value: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun AddDesignDialog(
+private fun DesignFormDialog(
+    design: DesignEntity? = null,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, List<StencilInput>) -> Unit
+    onSave: suspend (String, String, String, List<StencilInput>) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var code by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf(design?.name.orEmpty()) }
+    var code by rememberSaveable { mutableStateOf(design?.sharedCode.orEmpty()) }
     var count by remember { mutableStateOf("1") }
     val stencilInputs = remember { mutableStateListOf<StencilInput>().apply {
         repeat(8) { add(StencilInput("", "")) }
     } }
-    var date by remember { mutableStateOf("") }
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val normalizedCount = count.map { ch ->
-        when (ch) {
-            in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
-            in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
-            else -> ch
-        }
-    }.joinToString("")
-    val stencilCount = normalizedCount.toIntOrNull() ?: 0
-    val normalizedDate = date.trim().map { ch ->
-        when (ch) {
-            in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
-            in '٠'..'٩' -> ('0'.code + (ch.code - '٠'.code)).toChar()
-            else -> ch
-        }
-    }.joinToString("")
-    val validDate = Regex("^\\d{4}/\\d{2}/\\d{2}$").matches(normalizedDate) &&
-        normalizedDate.substringBefore("/").toIntOrNull() != null &&
-        normalizedDate.substringAfter("/").substringBefore("/").toIntOrNull() in 1..12 &&
-        normalizedDate.substringAfterLast("/").toIntOrNull() in 1..31
+    var date by rememberSaveable { mutableStateOf(design?.entryDate.orEmpty()) }
+    var saving by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val stencilCount = normalizeDigits(count).toIntOrNull() ?: 0
+    val normalizedDate = normalizeDigits(date.trim())
+    val validDate = isValidShamsiDate(normalizedDate)
     val validStencils = stencilCount in 1..8 &&
-        (0 until stencilCount).all { stencilInputs[it].buildNumber.isNotBlank() && stencilInputs[it].color.isNotBlank() }
+        stencilInputs.take(stencilCount).all { it.buildNumber.isNotBlank() && it.color.isNotBlank() }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("ثبت طرح جدید") },
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text(if (design == null) "ثبت طرح جدید" else "ویرایش مشخصات طرح") },
         text = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
@@ -249,21 +233,23 @@ private fun AddDesignDialog(
                     onValueChange = { value -> date = value.filter { it.isDigit() || it == '/' }.take(10) },
                     label = { Text("تاریخ ورود (شمسی)") },
                     placeholder = { Text("مثلاً ۱۴۰۵/۰۹/۱۷") },
-                    supportingText = { Text("تاریخ را دستی به شمسی وارد کنید؛ سال/ماه/روز") },
+                    isError = date.length == 10 && !validDate,
+                    supportingText = {
+                        Text(if (date.length == 10 && !validDate) "این تاریخ شمسی معتبر نیست." else "قالب تاریخ: سال/ماه/روز")
+                    },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
                 )
-                OutlinedTextField(
-                    count,
-                    { count = it.filter(Char::isDigit).take(1) },
-                    label = { Text("تعداد شابلون (۱ تا ۸)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
-                )
-                if (date.isNotBlank() && !validDate) {
-                    Text("تاریخ را به شکل شمسی سال/ماه/روز وارد کنید؛ نمونه: ۱۴۰۵/۰۹/۱۷", color = Color(0xFFB3261E), fontSize = 12.sp)
+                if (design == null) {
+                    OutlinedTextField(
+                        count,
+                        { count = it.filter(Char::isDigit).take(1) },
+                        label = { Text("تعداد شابلون (۱ تا ۸)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
                 }
-                if (stencilCount in 1..8) {
+                if (design == null && stencilCount in 1..8) {
                     Text("مشخصات هر شابلون", fontWeight = FontWeight.Bold, color = Navy)
                     repeat(stencilCount) { index ->
                         Text("شابلون شماره ${index + 1}", color = Blue, fontWeight = FontWeight.SemiBold)
@@ -288,52 +274,80 @@ private fun AddDesignDialog(
                 onClick = {
                     val error = when {
                         name.isBlank() -> "نام طرح را وارد کنید."
-                        !validDate -> "تاریخ شمسی را به صورت ۱۴۰۵/۰۹/۱۷ وارد کنید."
-                        stencilCount !in 1..8 -> "تعداد شابلون باید بین ۱ تا ۸ باشد."
-                        !validStencils -> "شماره ساخت و رنگ تمام شابلون‌ها را وارد کنید."
+                        !validDate -> "یک تاریخ شمسی معتبر وارد کنید؛ نمونه ۱۴۰۵/۰۹/۱۷."
+                        design == null && stencilCount !in 1..8 -> "تعداد شابلون باید بین ۱ تا ۸ باشد."
+                        design == null && !validStencils -> "شماره ساخت و رنگ تمام شابلون‌ها را وارد کنید."
                         else -> null
                     }
                     if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
-                    else onSave(name.trim(), code.trim(), normalizedDate, stencilInputs.take(stencilCount).toList())
-                }
-            ) { Text("ثبت کار") }
+                    else {
+                        saving = true
+                        scope.launch {
+                            try {
+                                onSave(name.trim(), code.trim(), normalizedDate, stencilInputs.take(stencilCount))
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                Toast.makeText(context, "ذخیرهٔ طرح انجام نشد.", Toast.LENGTH_LONG).show()
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    }
+                },
+                enabled = !saving
+            ) { Text(if (design == null) "ثبت کار" else "ذخیره") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !saving) { Text("انصراف") } }
     )
 }
 
 @Composable
-private fun DesignDetailsDialog(design: DesignEntity, dao: StencilDao, onDismiss: () -> Unit) {
-    val stencils by dao.observeStencils(design.id).collectAsStateWithLifecycle(initialValue = emptyList())
+private fun DesignDetailsDialog(
+    entry: DesignWithActiveCount,
+    dao: StencilDao,
+    photoRevision: Int,
+    onPhotoChanged: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val design = entry.design
+    val stencils by remember(dao, design.id) { dao.observeStencils(design.id) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
     var editing by remember { mutableStateOf<StencilEntity?>(null) }
+    var editingDesign by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(design.name) },
         text = {
             Column(Modifier.heightIn(max = 460.dp)) {
-                DesignPhotoEditor(design.id)
-                Text("کد مشترک: ${design.sharedCode}  |  تعداد: ${design.stencilCount}", color = Muted)
+                DesignPhotoEditor(design.id, photoRevision, onPhotoChanged)
+                Text("کد مشترک: ${design.sharedCode}", color = Muted)
+                Text("تاریخ ورود: ${design.entryDate}  •  شابلون فعال: ${entry.activeStencilCount}", color = Muted)
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(stencils, key = { it.id }) { stencil ->
+                        val broken = stencil.health == BROKEN_STENCIL
                         Card(colors = CardDefaults.cardColors(containerColor = Pale)) {
                             Column(
-                                Modifier.fillMaxWidth().clickable { editing = stencil }.padding(12.dp)
+                                Modifier.fillMaxWidth().clickable(enabled = !broken) { editing = stencil }.padding(12.dp)
                             ) {
                                 Text(
                                     "شابلون ${stencil.stencilNumber}  •  ${stencil.health}",
                                     fontWeight = FontWeight.Bold,
-                                    color = if (stencil.health == "شکسته") Color(0xFFB3261E) else Navy
+                                    color = if (broken) Color(0xFFB3261E) else Navy
                                 )
                                 Text("شماره ساخت: ${stencil.buildNumber}  •  رنگ: ${stencil.color}", color = Color.DarkGray, fontSize = 12.sp)
-                                Text(
-                                    if (stencil.healthNote.isBlank()) "برای ویرایش وضعیت و توضیح لمس کنید" else stencil.healthNote,
-                                    color = Muted,
-                                    fontSize = 12.sp
-                                )
-                                if (stencil.health == "شکسته") {
+                                if (stencil.healthNote.isNotBlank() || !broken) {
+                                    Text(
+                                        stencil.healthNote.ifBlank { "برای ویرایش وضعیت و توضیح لمس کنید" },
+                                        color = Muted,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                if (broken) {
                                     Text("خارج از چرخه استفاده", color = Color(0xFFB3261E), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                 }
                             }
@@ -342,20 +356,36 @@ private fun DesignDetailsDialog(design: DesignEntity, dao: StencilDao, onDismiss
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
+        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } },
+        dismissButton = { TextButton(onClick = { editingDesign = true }) { Text("ویرایش طرح") } }
     )
+
+    if (editingDesign) {
+        DesignFormDialog(design = design, onDismiss = { editingDesign = false }) { name, code, date, _ ->
+            dao.updateDesign(design.id, name, code, date)
+            editingDesign = false
+        }
+    }
 
     editing?.let { stencil ->
         HealthEditDialog(stencil, onDismiss = { editing = null }) { health, note ->
-            scope.launch { dao.updateHealth(stencil.id, health, note) }
             editing = null
+            scope.launch {
+                try {
+                    dao.updateHealth(stencil.id, health, note)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    Toast.makeText(context, "ذخیرهٔ وضعیت انجام نشد.", Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun HealthEditDialog(stencil: StencilEntity, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
-    val options = listOf("سالم", "کوبیده‌شده", "کوتاه‌شده از سمت شاگرد", "کوتاه‌شده از سمت اپراتور", "شکسته")
+    val options = listOf("سالم", "کوبیده‌شده", "کوتاه‌شده از سمت شاگرد", "کوتاه‌شده از سمت اپراتور", BROKEN_STENCIL)
     var health by remember(stencil.id) { mutableStateOf(stencil.health) }
     var note by remember(stencil.id) { mutableStateOf(stencil.healthNote) }
 
@@ -371,80 +401,13 @@ private fun HealthEditDialog(stencil: StencilEntity, onDismiss: () -> Unit, onSa
                     }
                 }
                 OutlinedTextField(note, { note = it }, label = { Text("توضیح کوتاه") }, minLines = 2)
-                if (health == "شکسته") {
-                    Text("این شابلون از چرخه استفاده خارج می‌شود.", color = Color(0xFFB3261E), fontSize = 12.sp)
+                if (health == BROKEN_STENCIL) {
+                    Text("این شابلون برای همیشه از چرخه خارج می‌شود و وضعیت آن قابل تغییر نخواهد بود.", color = Color(0xFFB3261E), fontSize = 12.sp)
                 }
             }
         },
         confirmButton = { TextButton(onClick = { onSave(health, note.trim()) }) { Text("ذخیره") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
-}
-
-
-private fun photoFile(context: Context, id: Long) = File(context.filesDir, "design_photo_${id}.jpg")
-
-@Composable
-private fun DesignPhoto(id: Long, modifier: Modifier = Modifier, revision: Int = 0) {
-    val context = LocalContext.current
-    val bitmap = remember(id, revision) { BitmapFactory.decodeFile(photoFile(context, id).absolutePath) }
-    if (bitmap != null) Image(bitmap.asImageBitmap(), "تصویر طرح", modifier, contentScale = ContentScale.Fit)
-}
-
-@Composable
-private fun DesignPhotoEditor(id: Long) {
-    val context = LocalContext.current
-    var revision by remember(id) { mutableStateOf(0) }
-    var enlarged by remember { mutableStateOf(false) }
-    val file = photoFile(context, id)
-    fun save(bitmap: Bitmap?) {
-        if (bitmap == null) {
-            Toast.makeText(context, "تصویر خوانده نشد", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val temp = File(context.filesDir, "photo_" + UUID.randomUUID() + ".tmp")
-        try {
-            temp.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
-            check(temp.renameTo(file))
-            revision++
-        } catch (e: Exception) {
-            Toast.makeText(context, "ذخیره تصویر انجام نشد", Toast.LENGTH_SHORT).show()
-        } finally { temp.delete() }
-    }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            try {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                var sample = 1
-                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
-                val options = BitmapFactory.Options().apply { inSampleSize = sample }
-                save(context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) })
-            } catch (e: Exception) {
-                Toast.makeText(context, "انتخاب تصویر انجام نشد", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-        if (bitmap != null) save(bitmap)
-    }
-    if (remember(revision) { file.exists() }) {
-        DesignPhoto(id, Modifier.fillMaxWidth().height(100.dp).clickable { enlarged = true }, revision)
-        TextButton(onClick = { if (file.delete()) revision++ }) { Text("حذف تصویر") }
-    }
-    Row {
-        TextButton(onClick = { gallery.launch("image/*") }) { Text("گالری") }
-        TextButton(onClick = {
-            try { camera.launch(null) } catch (e: Exception) {
-                Toast.makeText(context, "دوربین در دسترس نیست", Toast.LENGTH_SHORT).show()
-            }
-        }) { Text("دوربین") }
-    }
-    if (enlarged) AlertDialog(
-        onDismissRequest = { enlarged = false },
-        title = { Text("تصویر طرح") },
-        text = { DesignPhoto(id, Modifier.fillMaxWidth().height(320.dp), revision) },
-        confirmButton = { TextButton(onClick = { enlarged = false }) { Text("بستن") } }
     )
 }
 
