@@ -1,6 +1,17 @@
 package ir.nakhrang.app2
 
 import android.os.Bundle
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import java.io.File
+import java.util.UUID
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -102,6 +113,8 @@ class MainActivity : ComponentActivity() {
                                                 Modifier.fillMaxWidth().padding(16.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
+                                                DesignPhoto(design.id, Modifier.size(58.dp))
+                                                Spacer(Modifier.width(8.dp))
                                                 Column(Modifier.weight(1f)) {
                                                     Text(design.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Navy)
                                                     Text(
@@ -280,6 +293,7 @@ private fun DesignDetailsDialog(design: DesignEntity, dao: StencilDao, onDismiss
         title = { Text(design.name) },
         text = {
             Column(Modifier.heightIn(max = 460.dp)) {
+                DesignPhotoEditor(design.id)
                 Text("کد مشترک: ${design.sharedCode}  |  تعداد: ${design.stencilCount}", color = Color.Gray)
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -344,5 +358,72 @@ private fun HealthEditDialog(stencil: StencilEntity, onDismiss: () -> Unit, onSa
         },
         confirmButton = { TextButton(onClick = { onSave(health, note.trim()) }) { Text("ذخیره") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+    )
+}
+
+
+private fun photoFile(context: Context, id: Long) = File(context.filesDir, "design_photo_${id}.jpg")
+
+@Composable
+private fun DesignPhoto(id: Long, modifier: Modifier = Modifier, revision: Int = 0) {
+    val context = LocalContext.current
+    val bitmap = remember(id, revision) { BitmapFactory.decodeFile(photoFile(context, id).absolutePath) }
+    if (bitmap != null) Image(bitmap.asImageBitmap(), "تصویر طرح", modifier, contentScale = ContentScale.Fit)
+}
+
+@Composable
+private fun DesignPhotoEditor(id: Long) {
+    val context = LocalContext.current
+    var revision by remember(id) { mutableStateOf(0) }
+    var enlarged by remember { mutableStateOf(false) }
+    val file = photoFile(context, id)
+    fun save(bitmap: Bitmap?) {
+        if (bitmap == null) {
+            Toast.makeText(context, "تصویر خوانده نشد", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val temp = File(context.filesDir, "photo_" + UUID.randomUUID() + ".tmp")
+        try {
+            temp.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
+            check(temp.renameTo(file))
+            revision++
+        } catch (e: Exception) {
+            Toast.makeText(context, "ذخیره تصویر انجام نشد", Toast.LENGTH_SHORT).show()
+        } finally { temp.delete() }
+    }
+    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+                val options = BitmapFactory.Options().apply { inSampleSize = sample }
+                save(context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) })
+            } catch (e: Exception) {
+                Toast.makeText(context, "انتخاب تصویر انجام نشد", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) save(bitmap)
+    }
+    if (remember(revision) { file.exists() }) {
+        DesignPhoto(id, Modifier.fillMaxWidth().height(100.dp).clickable { enlarged = true }, revision)
+        TextButton(onClick = { if (file.delete()) revision++ }) { Text("حذف تصویر") }
+    }
+    Row {
+        TextButton(onClick = { gallery.launch("image/*") }) { Text("گالری") }
+        TextButton(onClick = {
+            try { camera.launch(null) } catch (e: Exception) {
+                Toast.makeText(context, "دوربین در دسترس نیست", Toast.LENGTH_SHORT).show()
+            }
+        }) { Text("دوربین") }
+    }
+    if (enlarged) AlertDialog(
+        onDismissRequest = { enlarged = false },
+        title = { Text("تصویر طرح") },
+        text = { DesignPhoto(id, Modifier.fillMaxWidth().height(320.dp), revision) },
+        confirmButton = { TextButton(onClick = { enlarged = false }) { Text("بستن") } }
     )
 }
