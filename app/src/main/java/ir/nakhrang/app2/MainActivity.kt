@@ -178,6 +178,7 @@ private fun AddDesignDialog(
         repeat(8) { add(StencilInput("", "")) }
     } }
     var date by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val normalizedCount = count.map { ch ->
         when (ch) {
             in '۰'..'۹' -> ('0'.code + (ch.code - '۰'.code)).toChar()
@@ -217,7 +218,7 @@ private fun AddDesignDialog(
                     placeholder = { Text("مثلاً ۱۴۰۵/۰۹/۱۷") },
                     supportingText = { Text("تاریخ را دستی به شمسی وارد کنید؛ سال/ماه/روز") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
                 )
                 OutlinedTextField(
                     count,
@@ -251,9 +252,16 @@ private fun AddDesignDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = name.isNotBlank() && code.isNotBlank() && validDate && validStencils,
                 onClick = {
-                    onSave(name.trim(), code.trim(), date.trim(), stencilInputs.take(stencilCount).toList())
+                    val error = when {
+                        name.isBlank() -> "نام طرح را وارد کنید."
+                        !validDate -> "تاریخ شمسی را به صورت ۱۴۰۵/۰۹/۱۷ وارد کنید."
+                        stencilCount !in 1..8 -> "تعداد شابلون باید بین ۱ تا ۸ باشد."
+                        !validStencils -> "شماره ساخت و رنگ تمام شابلون‌ها را وارد کنید."
+                        else -> null
+                    }
+                    if (error != null) Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                    else onSave(name.trim(), code.trim(), normalizedDate, stencilInputs.take(stencilCount).toList())
                 }
             ) { Text("ثبت کار") }
         },
