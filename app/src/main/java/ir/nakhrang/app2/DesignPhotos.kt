@@ -19,9 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,19 +48,17 @@ private fun photoFile(context: Context, id: Long) = File(context.filesDir, "desi
 @Composable
 internal fun DesignPhoto(id: Long, modifier: Modifier, revision: Int, maxSide: Int) {
     val file = photoFile(LocalContext.current, id)
-    // A fresh state on revision changes drops the old image immediately, including on deletion.
-    key(id, revision, maxSide) {
-        val bitmap by produceState<Bitmap?>(initialValue = null, key1 = file) {
-            value = withContext(Dispatchers.IO) {
-                try {
-                    if (file.isFile) decodePhoto(maxSide) { file.inputStream() } else null
-                } catch (_: IOException) {
-                    null
-                }
+    var bitmap by remember(file, revision, maxSide) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(file, revision, maxSide) {
+        bitmap = withContext(Dispatchers.IO) {
+            try {
+                if (file.isFile) decodePhoto(maxSide) { file.inputStream() } else null
+            } catch (_: IOException) {
+                null
             }
         }
-        bitmap?.let { Image(it.asImageBitmap(), "تصویر طرح", modifier, contentScale = ContentScale.Fit) }
     }
+    bitmap?.let { Image(it.asImageBitmap(), "تصویر طرح", modifier, contentScale = ContentScale.Fit) }
 }
 
 @Composable
